@@ -16,6 +16,20 @@ def q(tag): return f"{{{HP}}}{tag}"
 DECL = b'<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>'
 
 
+def load_data(x):
+    """data.json 경로 또는 이미 만든 dict를 받아 dict로 돌려준다(build_case가 dict를 직접 넘긴다)."""
+    if isinstance(x, dict):
+        return x
+    import json
+    return json.load(open(x, encoding="utf-8"))
+
+
+def warn(msg):
+    """경고는 표준오류로 보낸다. 표준출력은 'saved <경로>' 같은 결과만 담아 다른 도구가 읽기 쉽게 한다."""
+    import sys
+    print(msg, file=sys.stderr)
+
+
 def load(template_path):
     """템플릿 hwpx를 임시 폴더에 풀고 (workdir, section0_path, tree, root) 반환."""
     workdir = tempfile.mkdtemp(prefix="hwpx_")
@@ -238,9 +252,8 @@ def reflow_paragraphs(body):
     한글은 linesegarray가 없으면 렌더 자체가 불가하므로 열 때 반드시 재계산한다."""
     root = etree.fromstring(body.encode("utf-8"))
     for p in root.iter(q("p")):
-        txt = "".join(t.text or "" for t in p.findall(f".//{q('t')}"))
-        if not txt.strip():
-            continue
+        # 빈 문단도 포함해 전부 지운다. 빈 문단의 캐시에는 '칸 안에서 몇 번째 줄 높이'가 들어 있어,
+        # 같은 칸의 앞 문단이 길어지거나 빈 줄을 걷어내면 그 위치가 틀려져 뒤 글과 겹친다.
         lsa = p.find(q("linesegarray"))
         if lsa is not None:
             p.remove(lsa)

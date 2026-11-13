@@ -81,12 +81,10 @@ Codex는 `.skill` 자동 트리거를 지원하지 않습니다. 대신 **`skill
 
 ```bash
 cd school-violence-docs/skills/school-violence-docs/scripts
-python3 fill_jeopsu.py      ../assets/templates/사안접수_빈양식.hwpx        data.json  out.hwpx
-python3 fill_jeondamgigu.py ../assets/templates/전담기구심의_빈양식.hwpx    data.json  out.hwpx
-python3 fill_result.py      ../assets/templates/자체해결종결_빈양식.hwpx    data.json  out.hwpx
-python3 fill_donguiseo.py   ../assets/templates/자체해결동의서_빈양식.hwpx  data.json  out.hwpx
-python3 fill_gongmun.py     ../assets/templates/공문_빈양식.hwpx           data.json  out.hwpx
+python3 build_case.py work/○○고-2026-3호/case.json --branch 자체해결 --out output/○○고-2026-3호/
 ```
+사안 JSON 하나로 그 분기의 붙임과 공문이 한 번에 만들어지고, 채운 칸·빈칸·글자 수 검수표가 함께 출력됩니다.
+서류 하나만 따로 만들 때는 `fill_*.py`를 직접 쓸 수 있습니다.
 
 `data.json` 스키마·예시는 [skills/school-violence-docs/README.md](skills/school-violence-docs/README.md)를 참고하세요.
 
@@ -219,6 +217,7 @@ Claude Code나 Cowork에서는 **파일을 만들 필요 없이 채팅으로 말
 | 학교 이름은 어떻게? | 알려주면 전 서류에 자동 반영되고, 안 알려주면 `OO고등학교`로 둡니다. |
 | 관련학생이 5명 이상이면? | 표 행이 **자동으로 늘어납니다.** 별지나 수기 추가가 필요 없습니다. |
 | 사안 내용은 얼마나 길게? | 보고서는 **최소 500자**(육하원칙 상술), 동의서는 **완곡하게 500자 내외**로 씁니다. |
+| 피해학생이 여러 명이면? | 동의서가 **학생마다 1부씩** 만들어지고 공문 붙임 부수도 맞춰집니다. |
 | 동의서 문구가 딱딱하지 않나? | 동의서는 피해 학생·보호자가 읽고 서명하므로 **자극적 표현을 피해** 완곡하게 씁니다. |
 | 다른 시·도 교육청에서도 되나? | 현재 서식은 **충청북도교육청 기준**입니다. 타 시·도는 추후 도입 예정입니다. |
 
@@ -236,6 +235,8 @@ school-violence-docs/
     ├── SKILL.md                    ← 스킬 본문(자동 트리거 규약)
     ├── README.md                   ← 직접 실행 가이드(Codex·터미널)
     ├── scripts/                    ← 채움 엔진(Python, lxml)
+    │   ├── build_case.py           ← 일괄 생성(사안 JSON 하나 → 붙임+공문)
+    │   ├── check_case.py           ← 검수표(채운 칸·빈칸·글자 수·사안번호 일치)
     │   ├── hwpx_lib.py             ← 셀·체크박스·행복제·재압축 코어
     │   ├── fill_jeopsu.py          ← 사안접수 보고서
     │   ├── fill_jeondamgigu.py     ← 전담기구 심의결과 보고서

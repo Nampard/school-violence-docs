@@ -40,7 +40,7 @@ TYPE_BOX = {  # 유형 입력 키워드 → 양식의 □유형 라벨
 }
 
 def main(template, data_path, out_path):
-    d = json.load(open(data_path, encoding="utf-8"))
+    d = H.load_data(data_path)
     workdir, sec, tree, root = H.load(template)
     tbls = H.tables(root)
     main_t, nested = tbls[1], tbls[2]   # [0]제목 [1]본문 [2]사실확인 중첩표
@@ -143,7 +143,7 @@ def main(template, data_path, out_path):
 
     # 분량 안전망: 사실확인 '내용'은 최소 500자 권장 — 미만이면 경고(사실관계 보강 후속질문 신호)
     if sc.get("내용") and len(sc["내용"]) < 500:
-        print(f"⚠️ 사실확인 '내용'이 {len(sc['내용'])}자로 500자 미만 — 사실관계를 더 확인해 보강 권장(억지 분량 채우기 금지)")
+        H.warn(f"⚠️ 사실확인 '내용'이 {len(sc['내용'])}자로 500자 미만 — 사실관계를 더 확인해 보강 권장(억지 분량 채우기 금지)")
 
     # 사안번호 + 학교명/약칭 (직렬화 후 치환)
     repls = []

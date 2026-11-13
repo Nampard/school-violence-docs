@@ -15,7 +15,8 @@ data.json (모르는 값은 생략/"" → 빈칸):
   "종류": "자체해결",                 # "자체해결"(관련학생 2칸) | "종결"(3칸)
   "사안번호": "5", "사안연도": "2026",  # 사안연도 미지정 시 양식 기본 유지
   "학교명": "○○고등학교", "학교약칭": "○○고",  # 없으면 OO고 플레이스홀더 유지
-  "사안내용": "",                     # (선택) 완곡 500자 내외. fill_form으로 채웠으면 생략
+  "사안내용": "",                     # 완곡 500자 내외
+  "서명자": "홍길동",                  # (선택) 이 동의서에 서명할 피해관련 학생. 피해학생이 여럿이면 학생마다 1부씩 만든다
   "학생": [                           # 가해관련·피해관련 학생 인적사항 모두 기재(서명은 피해측 개인별)
     {"소속학교": "○○고등학교", "학년반": "1/3", "성명": "홍길동"},  # 학년반: '1학년 3반'→'1/3'
     {"소속학교": "○○고등학교", "학년반": "1/3", "성명": "김철수"}
@@ -32,7 +33,7 @@ CFG = {
 }
 
 def main(template, data_path, out_path):
-    d = json.load(open(data_path, encoding="utf-8"))
+    d = H.load_data(data_path)
     cfg = CFG[d.get("종류", "자체해결")]
     workdir, sec, tree, root = H.load(template)
     t = H.tables(root)[1]
@@ -51,7 +52,7 @@ def main(template, data_path, out_path):
         if c is not None:
             H.set_cell(c, d["사안내용"])
         if len(d["사안내용"]) > 650:
-            print(f"⚠️ 동의서 '사안내용'이 {len(d['사안내용'])}자 — 피해측이 서명하는 문서이니 완곡·간결히 500자 내외 권장")
+            H.warn(f"⚠️ 동의서 '사안내용'이 {len(d['사안내용'])}자 — 피해측이 서명하는 문서이니 완곡·간결히 500자 내외 권장")
 
     # 사안번호: 셀 (0,0)의 연도-번호 자리( -2026-OO / -20○○-○○ )를 치환. 학교약칭은 apply_school이 처리.
     # '사안번호' 글자와 연도 자리가 서로 다른 run에 나뉘어 있을 수 있어, 셀 안 모든 t 노드를 훑어 패턴이 든 곳을 바꾼다.
@@ -61,7 +62,15 @@ def main(template, data_path, out_path):
         pat = re.compile(r"-20[\d○]{2}-[O○]{2}")
         for tn in (c0.findall(f".//{H.q('t')}") if c0 is not None else []):
             if tn.text and pat.search(tn.text):
-                tn.text = pat.sub(f"-{yr}-{d['사안번호']}", tn.text)
+                tn.text = pat.sub(f"-{yr}-{d['사안번호']}호", tn.text)   # 표기는 전 서류 공통 'OO고-2026-N호'
+
+    # 서명자: 동의서는 피해관련 학생 '개인별' 작성이라, 누구의 동의서인지 서명란에 이름을 미리 넣는다.
+    # 안 주면 '관련학생:          (인)' 그대로 둔다(손으로 적음). 보호자 이름은 넣지 않는다.
+    if d.get("서명자"):
+        for tn in t.iter(H.q("t")):
+            if tn.text and tn.text.strip().startswith("관련학생:") and "(인)" in tn.text:
+                tn.text = re.sub(r"관련학생:\s*\(인\)", f"관련학생: {d['서명자']}  (인)", tn.text)
+                break
 
     body = H.replace_text(tree, []).decode("utf-8")
     body = H.apply_school(body, d)

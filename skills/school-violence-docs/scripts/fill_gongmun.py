@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """학교폭력 공문(기안문 본문) 채우기 — 붙임 서류를 보내는 '껍데기' 공문 6종.
-사용법: python fill_gongmun.py <공문_빈양식.hwpx> <data.json> <출력.hwpx>
-      → hwpx 파일을 저장하고, 동시에 NEIS 복붙용 텍스트를 표준출력에 찍는다.
+사용법: python fill_gongmun.py <공문_빈양식.hwpx> <data.json> <출력.hwpx> [--neis-out <NEIS.txt>]
+      → hwpx 파일을 저장하고, NEIS 복붙용 텍스트를 표준출력에 찍는다.
+        --neis-out을 주면 텍스트는 그 파일에 쓰고 표준출력에는 'saved <경로>' 줄만 남긴다.
 
 빈 양식은 6쪽(공문 6종)이 한 파일에 들어 있다. `종류`로 고른 쪽만 남기고 나머지 쪽은 지운 뒤 채운다.
 
@@ -9,7 +10,7 @@
   접수          #1 학교폭력 사안접수 보고            [흐름① 접수]   교육지원청 발송
   개최          #2 제1회 전담기구 심의 개최          [흐름② 사전]   내부결재
   결과          #3 제1회 전담기구 심의 결과 보고      [흐름② 사후]   내부결재
-  자체해결내부   #4 자체해결 결과 보고 [내부결재]      [자체해결]     내부결재
+  자체해결내부   #4 자체해결 결과 보고 [내부결재]      [자체해결]     내부결재    ※'(종결)'을 뗌
   자체해결청     #5 자체해결 결과 보고 [교육지원청]    [자체해결]     교육지원청 발송
   종결내부      #4 종결 결과 보고 [내부결재]         [종결]        내부결재    ※문구만 '종결'로
   종결청        #5 종결 결과 보고 [교육지원청]       [종결]        교육지원청 발송 ※문구만 '종결'로
@@ -25,7 +26,8 @@ data.json (모르는 값은 생략 → 양식의 플레이스홀더가 그대로
   "사안번호": "6", "사안연도": "2026",
   "학교약칭": "○○고",              # 사안번호에 쓰임(○○고-2026-6호)
   "교육지원청": "○○",               # 종류=심의위. '○○교육지원청'으로 들어감
-  "관련기안": [                      # 선행 공문의 기안번호. 본문 '관련' 항목에 순서대로 채움
+  "동의서부수": 2,                   # (선택) 내부결재 공문 붙임의 동의서 부수. 없으면 1부
+  "관련기안": [                      # 선행 공문의 기안번호. 본문 '관련' 항목에 순서대로 채움(빈 값은 건너뜀)
     "○○고등학교-1234(2026.6.12.)",   # 부족하면 남은 자리는 플레이스홀더 유지(빈칸 원칙)
     "○○고등학교-1240(2026.6.30.)"
   ],
@@ -66,8 +68,8 @@ def page_ranges(tops):
     return [(s, starts[k + 1] if k + 1 < len(starts) else len(tops)) for k, s in enumerate(starts)]
 
 
-def main(template, data_path, out_path):
-    d = json.load(open(data_path, encoding="utf-8"))
+def main(template, data_path, out_path, neis_out=None):
+    d = H.load_data(data_path)
     kind = d.get("종류", "접수")
     if kind not in KIND_PAGE:
         raise SystemExit(f"종류는 {list(KIND_PAGE)} 중 하나여야 함 (받은 값: {kind!r})")
@@ -76,7 +78,7 @@ def main(template, data_path, out_path):
     tops = H.top_paragraphs(root)
     ranges = page_ranges(tops)
     if len(ranges) != 6:
-        print(f"⚠️ 양식 쪽수가 6이 아님({len(ranges)}) — 템플릿이 바뀌었는지 확인 필요")
+        H.warn(f"⚠️ 양식 쪽수가 6이 아님({len(ranges)}) — 템플릿이 바뀌었는지 확인 필요")
     start, end = ranges[KIND_PAGE[kind]]
 
     # 고른 쪽 외의 문단은 모두 제거(표는 문단 안에 있어 함께 사라짐)
@@ -92,7 +94,7 @@ def main(template, data_path, out_path):
         sano = f"{d.get('학교약칭', 'OO고')}-{d.get('사안연도', '2026')}-{d['사안번호']}호"
 
     gian_left = list(d.get("관련기안", []))
-    year = str(d.get("사안연도", "")) if d.get("사안번호") else ""
+    year = str(d.get("사안연도", "2026")) if d.get("사안번호") else ""   # 사안번호와 같은 기본 연도
 
     for p in keep:
         txt = new = H.para_text(p)
@@ -101,8 +103,9 @@ def main(template, data_path, out_path):
         kept = []
 
         def sub_gian(m):
-            if gian_left:
-                return gian_left.pop(0)
+            v = gian_left.pop(0) if gian_left else None
+            if v:                      # 빈 값("" 또는 null)이면 그 자리는 건너뛰고 원본 유지
+                return v
             kept.append(m.group())
             return f"\x00{len(kept) - 1}\x00"
 
@@ -119,6 +122,10 @@ def main(template, data_path, out_path):
         if kind in ("종결내부", "종결청"):                       # 자체해결 문구 → 종결 문구
             for a, b in JONGGYEOL_SUB:
                 new = new.replace(a, b)
+        elif kind in ("자체해결내부", "자체해결청"):              # 자체해결 사안이면 '(종결)'을 뗀다
+            new = new.replace("자체해결(종결)", "자체해결")
+        if d.get("동의서부수"):                                  # 피해학생이 여럿이면 동의서도 그 수만큼
+            new = re.sub(r"(동의서\([^)]*\)\s*)1부", lambda m: m.group(1) + f"{d['동의서부수']}부", new)
         if kind == "개최":                                      # 일시·장소·대상 줄 교체
             if d.get("일시"):
                 new = re.sub(r"(가\.\s*일시:\s*).*", lambda m: m.group(1) + d["일시"], new)
@@ -163,24 +170,37 @@ def main(template, data_path, out_path):
     H.save(workdir, template, out_path)
 
     # NEIS 복붙용 텍스트 (기안창에 그대로 붙여넣기)
-    print("=" * 60)
-    print(f"[NEIS 복붙용] {kind}")
-    print("=" * 60)
+    lines = []
     for p in keep:
         line = H.para_text(p).rstrip()
         if line.strip():
-            print(line)
+            lines.append(line)
         tb = p.find(f".//{H.q('tbl')}")     # 표는 문단 텍스트에 안 잡히므로 따로 그려 준다
         if tb is not None:
             for tr in tb.findall(H.q("tr")):
                 cells = [re.sub(r"\s+", " ", "".join(tc.itertext())).strip()
                          for tc in tr.findall(H.q("tc"))]
-                print("| " + " | ".join(cells) + " |")
-    print("=" * 60)
-    print("saved", out_path)
-    if gian_left:
-        print(f"⚠️ 관련기안 {len(gian_left)}건이 쓰이지 않음 — 이 공문의 '관련' 항목 수보다 많이 준 것")
+                lines.append("| " + " | ".join(cells) + " |")
+    text = "\n".join(lines) + "\n"
+    if neis_out:                       # 파일로 따로 쓰면 표준출력에는 결과 줄만 남는다
+        open(neis_out, "w", encoding="utf-8").write(text)
+        print("saved", out_path)
+        print("saved", neis_out)
+    else:
+        print("=" * 60)
+        print(f"[NEIS 복붙용] {kind}")
+        print("=" * 60)
+        print(text, end="")
+        print("=" * 60)
+        print("saved", out_path)
+    if any(gian_left):
+        H.warn(f"⚠️ 관련기안 {len(gian_left)}건이 쓰이지 않음 — 이 공문의 '관련' 항목 수보다 많이 준 것")
+    return text
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], sys.argv[3])
+    args = sys.argv[1:]
+    neis = None
+    if "--neis-out" in args:           # NEIS 텍스트를 파일로: --neis-out <경로.txt>
+        i = args.index("--neis-out"); neis = args[i + 1]; del args[i:i + 2]
+    main(args[0], args[1], args[2], neis)
